@@ -67,6 +67,7 @@ void UInventoryComponent::StackAll()
 	}
 
 	RebuildIndex(); // reconstruit registre + EmptySlots
+	OnInventoryChanged.Broadcast();
 }
 
 bool UInventoryComponent::RemoveItemAt(int32 index, int32 amount, FInventorySlot& outRemoved)
@@ -82,6 +83,7 @@ bool UInventoryComponent::RemoveItemAt(int32 index, int32 amount, FInventorySlot
 	outRemoved.isEmpty = false;
 
 	SetSlotCount(index, slot.number - taken);
+	OnInventoryChanged.Broadcast();
 	return true;
 }
 
@@ -101,7 +103,10 @@ int32 UInventoryComponent::TransferSlot(int32 from, UInventoryComponent* target,
 
 	const int32 moved = requested - temp.number;
 	if (moved > 0)
+	{
 		SetSlotCount(from, src.number - moved);
+		OnInventoryChanged.Broadcast();
+	}
 
 	return moved;
 }
@@ -195,6 +200,7 @@ bool UInventoryComponent::MoveSlot(int32 from, int32 to)
 		reg.Slots.Add(to);
 		if (moved.number < moved.item.MaxStackSize)
 			reg.PartialSlots.Add(to);
+		OnInventoryChanged.Broadcast();
 		return true;
 	}
 
@@ -209,6 +215,7 @@ bool UInventoryComponent::MoveSlot(int32 from, int32 to)
 		const int32 srcLeft = src.number - toMove;
 		SetSlotCount(to, dst.number + toMove);
 		SetSlotCount(from, srcLeft); // vide le slot si srcLeft == 0
+		OnInventoryChanged.Broadcast();
 		return true;
 	}
 
@@ -302,8 +309,12 @@ bool UInventoryComponent::AddItem(UPARAM(ref) FInventorySlot& itemSlot)
 	}
 
 	// 3. Mettre à jour la source
+	const bool bChanged = remaining < itemSlot.number;
 	itemSlot.number = remaining;
 	itemSlot.isEmpty = (remaining == 0);
+
+	if (bChanged)
+		OnInventoryChanged.Broadcast();
 	//UE_LOG(LogTemp, Warning, TEXT("Hello"));
 
 	return remaining == 0;
@@ -312,7 +323,7 @@ bool UInventoryComponent::AddItem(UPARAM(ref) FInventorySlot& itemSlot)
 
 FInventorySlot& UInventoryComponent::GetItemAt(int32 index, bool& success) {
 	success = false;
-	if (index > inventorySlots.Num() || inventorySlots[index].isEmpty) {
+	if (index < 0 || index >= inventorySlots.Num() || inventorySlots[index].isEmpty ) {
 		return inventorySlots[0];
 	}
 

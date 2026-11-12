@@ -14,6 +14,9 @@ struct FItemIndex
     TArray<int32> PartialSlots;   // le stack non plein (ou -1)
 };
 
+// Declenche a chaque modification du contenu de l'inventaire (ajout, retrait, deplacement, stack...)
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInventoryChanged);
+
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class UInventoryComponent : public UActorComponent
 {
@@ -22,6 +25,9 @@ class UInventoryComponent : public UActorComponent
 public:	
 	// Sets default values for this actor's properties
 	UInventoryComponent();
+
+    UPROPERTY(BlueprintAssignable, Category = "Inventory")
+    FOnInventoryChanged OnInventoryChanged;
 
     UFUNCTION(BlueprintCallable)
     void Init();
