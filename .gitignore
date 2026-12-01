@@ -75,10 +75,10 @@ DerivedDataCache/*
 
 # Assets
 Content/Fab
-Content/LevelPrototyping
-Content/TheLaunchPad
-Content/LavaMat
-Content/JayantChakradhariAssets_Free_Stylized_Lava_Rock
 
 #Build
 Build
+/Content/HandPaintedEnvironment
+
+/Pluginsss
+*.json
