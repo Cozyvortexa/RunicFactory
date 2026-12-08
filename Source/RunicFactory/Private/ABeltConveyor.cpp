@@ -134,14 +134,22 @@ bool AABeltConveyor::ReceiveItem(FBeltItem&& beltItem, FItemBase&& item) {
     if (itemsOnBelt.Num() >= MaxItemNbrOnBelt) //To many items, declined the item
         return false;
 
+    // L'entree doit etre libre : aucun item a moins d'un espacement du debut
+    for (const FBeltItem& other : itemsOnBelt)
+    {
+        if (other.distance < ItemSpacing)
+            return false;
+    }
 
+    // L'item repart du debut de ce tapis (sa distance etait celle du tapis precedent)
+    beltItem.distance = 0.f;
     itemsOnBelt.Add(MoveTemp(beltItem));
     ItemIndexToItem.Add(beltItem.itemID, MoveTemp(item));
     return true;
 }
 
 bool AABeltConveyor::TransferItem(AABeltConveyor* receiver, int32 itemIndex) {
-    if (itemIndex < 0 || itemsOnBelt.Num() < itemIndex)
+    if (!receiver || itemIndex < 0 || itemIndex >= itemsOnBelt.Num())
         return false;
 
     int64 itemID = itemsOnBelt[itemIndex].itemID;
