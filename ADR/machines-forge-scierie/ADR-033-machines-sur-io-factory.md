@@ -31,4 +31,4 @@ Un audit des graphes montre que `BP_Manual_Furnace`, `BP_Manual_Forge` et `BP_Ma
 - `BP_Furnace`, `BP_Forge` et `BP_Sawmill` compilent sans erreur. Leur tableau `Recipes` est réglé par défaut (voir Décision).
 - Les lignes `ManualFurnace`, `ManualForge` et `ManualSawmill` de `DT_Items` pointent vers elles (seul `BuildingActorClass` change ; les noms de lignes restent pour ne pas casser les hotbars).
 - Les machines gardent le mesh cube de `BP_IO_Factory` : meshes définitifs à faire.
-- Les `BP_Manual_Furnace`, `BP_Manual_Forge` et `BP_Manual_Sawmill` ne sont plus référencés par `DT_Items`. Ils sont conservés en attendant l'accord du développeur pour les supprimer.
+- Les `BP_Manual_Furnace`, `BP_Manual_Forge` et `BP_Manual_Sawmill` ne sont plus référencés par `DT_Items`. Le développeur a autorisé leur suppression : ils ont été supprimés (10 décembre 2026) et le dossier `ManualFactory` est vide. Les redirecteurs restants à la racine de `/Game/Blueprint` (`BP_BaseFactory`, `BP_Extractor`) n'ont pas été touchés.
