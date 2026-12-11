@@ -223,6 +223,85 @@ bool UInventoryComponent::MoveSlot(int32 from, int32 to)
 }
 
 // Place un nouveau stack dans un slot vide déjà réservé via SearchEmptySlot()
+int32 UInventoryComponent::SplitSlot(int32 from, int32 amount, int32 to)
+{
+	if (!inventorySlots.IsValidIndex(from) || inventorySlots[from].isEmpty)
+		return INDEX_NONE;
+
+	const int32 srcCount = inventorySlots[from].number;
+	if (srcCount < 2 && amount <= 0)
+		return INDEX_NONE;
+
+	int32 toMove = (amount <= 0) ? srcCount / 2 : FMath::Min(amount, srcCount);
+	if (toMove <= 0)
+		return INDEX_NONE;
+
+	if (to == INDEX_NONE)
+	{
+		to = SearchEmptySlot(); // retire deja `to` de EmptySlots
+		if (to == INDEX_NONE)
+			return INDEX_NONE;
+	}
+	else
+	{
+		if (to == from || !inventorySlots.IsValidIndex(to))
+			return INDEX_NONE;
+		const FInventorySlot& dst = inventorySlots[to];
+		if (!dst.isEmpty)
+		{
+			if (dst.item.ItemName != inventorySlots[from].item.ItemName)
+				return INDEX_NONE;
+			toMove = FMath::Min(toMove, dst.item.MaxStackSize - dst.number);
+			if (toMove <= 0)
+				return INDEX_NONE;
+			SetSlotCount(to, dst.number + toMove);
+			SetSlotCount(from, srcCount - toMove);
+			OnInventoryChanged.Broadcast();
+			return to;
+		}
+		EmptySlots.Remove(to);
+	}
+
+	const FInventorySlot proto = inventorySlots[from]; // copie
+	CreateStackInternal(to, proto, toMove);
+	SetSlotCount(from, srcCount - toMove);
+	OnInventoryChanged.Broadcast();
+	return to;
+}
+
+int32 UInventoryComponent::AddItemToSlot(FInventorySlot& item, int32 index)
+{
+	if (!inventorySlots.IsValidIndex(index) || item.number <= 0 || item.item.ItemName.IsNone())
+		return 0;
+
+	const FInventorySlot& dst = inventorySlots[index];
+	int32 added = 0;
+
+	if (dst.isEmpty)
+	{
+		added = FMath::Min(item.number, item.item.MaxStackSize);
+		if (added <= 0)
+			return 0;
+		EmptySlots.Remove(index);
+		CreateStackInternal(index, item, added);
+	}
+	else if (dst.item.ItemName == item.item.ItemName)
+	{
+		added = FMath::Min(item.number, dst.item.MaxStackSize - dst.number);
+		if (added <= 0)
+			return 0;
+		SetSlotCount(index, dst.number + added);
+	}
+	else
+	{
+		return 0;
+	}
+
+	item.number -= added;
+	OnInventoryChanged.Broadcast();
+	return added;
+}
+
 void UInventoryComponent::CreateStackInternal(int32 index, const FInventorySlot& proto, int32 count)
 {
 	FInventorySlot& slot = inventorySlots[index];
@@ -247,7 +326,8 @@ void UInventoryComponent::Init() {
 
 // Called when the game starts or when spawned
 void UInventoryComponent::BeginPlay()
-{	
+{
+	Super::BeginPlay();
 	Init();
 }
 
@@ -257,9 +337,14 @@ int32 UInventoryComponent::SearchEmptySlot()
 	if (EmptySlots.Num() == 0)
 		return INDEX_NONE;
 
-	TSet<int32>::TIterator It(EmptySlots); // premier élément du set
-	const int32 idx = *It;
-	It.RemoveCurrent();                    // le consomme, O(1)
+	// Le plus petit index libre : l'inventaire se remplit de gauche a droite,
+	// de haut en bas. Un TSet n'a pas d'ordre garanti (ADR-055).
+	int32 idx = MAX_int32;
+	for (const int32 candidate : EmptySlots)
+	{
+		idx = FMath::Min(idx, candidate);
+	}
+	EmptySlots.Remove(idx);
 	return idx;
 }
 

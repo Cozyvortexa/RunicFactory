@@ -55,6 +55,17 @@ public:
     UFUNCTION(BlueprintCallable)
     bool TakeOutput(int32 amount, FInventorySlot& outRemoved, bool bFromEnd = false);
 
+    // Divise la pile du slot `from` : `amount` items (<= 0 : la moitie, arrondie vers le bas)
+    // vont dans le slot `to` (-1 : premier slot vide). `to` doit etre vide ou contenir le meme item.
+    // Renvoie le slot qui a recu les items, ou -1 si rien n'a ete fait (ADR-064).
+    UFUNCTION(BlueprintCallable)
+    int32 SplitSlot(int32 from, int32 amount = -1, int32 to = -1);
+
+    // Ajoute `item` dans le slot `index` uniquement (vide ou meme item), jusqu'a MaxStackSize.
+    // item.number recoit ce qui n'a pas pu entrer. Renvoie la quantite ajoutee (ADR-067).
+    UFUNCTION(BlueprintCallable)
+    int32 AddItemToSlot(UPARAM(ref) FInventorySlot& item, int32 index);
+
     UFUNCTION(BlueprintCallable)
     FInventorySlot& GetItemAt(int32 index, bool& success);
 

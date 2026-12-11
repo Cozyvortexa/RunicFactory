@@ -21,11 +21,45 @@ void AABeltConveyor::BeginPlay()
 	itemManager = GetWorld()->GetSubsystem<UItemManager>();
 }
 
+// Quand le belt disparait (demolition, destruction, fin de niveau), ses items
+// sont des instances de l'ItemManager et non des composants du belt :
+// il faut les retirer, sinon ils restent affiches dans le monde (ADR-045).
+void AABeltConveyor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    // En fin de monde, l'ItemManager detruit lui-meme ses instances.
+    const bool bWorldEnding = EndPlayReason == EEndPlayReason::EndPlayInEditor
+        || EndPlayReason == EEndPlayReason::LevelTransition
+        || EndPlayReason == EEndPlayReason::Quit;
+
+    if (!bWorldEnding && IsValid(itemManager))
+    {
+        for (const FBeltItem& beltItem : itemsOnBelt)
+        {
+            itemManager->RemoveItem(beltItem.mesh, beltItem.itemID);
+        }
+    }
+
+    itemsOnBelt.Empty();
+    ItemIndexToItem.Empty();
+
+    Super::EndPlay(EndPlayReason);
+}
+
 // Called every frame
 void AABeltConveyor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+}
+
+// La spline du belt est mise a l'echelle (Z = 0,25) pour les tuyaux : sa transform
+// monde ecrasait les items, qui disparaissaient dans le tuyau (ADR-046).
+FTransform AABeltConveyor::GetItemTransformAtDistance(float distance) const
+{
+    FTransform transform = BeltSpline->GetTransformAtDistanceAlongSpline(distance, ESplineCoordinateSpace::World);
+    transform.SetScale3D(FVector(ItemScale));
+    transform.AddToTranslation(transform.GetRotation().GetUpVector() * ItemHeightOffset);
+    return transform;
 }
 
 bool AABeltConveyor::AddItemOnBelt(const FItemBase& item)
@@ -34,7 +68,7 @@ bool AABeltConveyor::AddItemOnBelt(const FItemBase& item)
         return false;
 
 
-	int64 itemID = itemManager->AddItem(item.mesh, GetActorTransform());
+	int64 itemID = itemManager->AddItem(item.mesh, GetItemTransformAtDistance(0.f));
 	FBeltItem currentItem(item.mesh, itemID, 0);
 	itemsOnBelt.Add(currentItem);
 
@@ -106,7 +140,7 @@ void AABeltConveyor::MoveItemsOnBelt(float deltaTime)
             {
                 itemsOnBelt[currentIndex].distance = FMath::Max(itemsOnBelt[currentIndex].distance, forwardItemDistance - ItemSpacing);
 
-                FTransform transform = BeltSpline->GetTransformAtDistanceAlongSpline(itemsOnBelt[currentIndex].distance, ESplineCoordinateSpace::World);
+                FTransform transform = GetItemTransformAtDistance(itemsOnBelt[currentIndex].distance);
                 itemManager->MoveItem(itemsOnBelt[currentIndex].mesh, itemsOnBelt[currentIndex].itemID, transform);
                 continue;
             }
@@ -123,7 +157,7 @@ void AABeltConveyor::MoveItemsOnBelt(float deltaTime)
             itemsOnBelt[currentIndex].distance += distanceToAdd;
         }
 
-        FTransform transform = BeltSpline->GetTransformAtDistanceAlongSpline(itemsOnBelt[currentIndex].distance, ESplineCoordinateSpace::World);
+        FTransform transform = GetItemTransformAtDistance(itemsOnBelt[currentIndex].distance);
         itemManager->MoveItem(itemsOnBelt[currentIndex].mesh, itemsOnBelt[currentIndex].itemID, transform);
     }
 }

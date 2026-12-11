@@ -59,6 +59,9 @@ protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
 
+	// Retire les instances visuelles des items du tapis quand le belt est detruit (ADR-045)
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	USplineComponent* BeltSpline;
@@ -75,7 +78,18 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	int32 MaxItemNbrOnBelt = 1;
 
+	// Echelle des items sur le tapis, independante de l'echelle de la spline (ADR-046)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Belt")
+	float ItemScale = 1.f;
+
+	// Decalage vertical des items au-dessus de la spline, en uu (ADR-046)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Belt")
+	float ItemHeightOffset = 0.f;
+
 private: 
+	// Transform d'un item a une distance donnee : position et rotation de la spline, sans son echelle
+	FTransform GetItemTransformAtDistance(float distance) const;
+
 	TArray<FBeltItem> itemsOnBelt;
 	TMap<int64, FItemBase> ItemIndexToItem;
 };
