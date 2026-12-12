@@ -35,6 +35,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Belt")
 	void MoveItemsOnBelt(float deltaTime);
 
+	// Regle speed = TierThroughput[BeltTier-1] * ItemSpacing (ADR-086)
+	UFUNCTION(BlueprintCallable, Category = "Belt|Debit")
+	void ApplyTierSpeed();
+
+	// Change le tier (clamp 1..3) et recalcule la vitesse tout de suite (ADR-086, Realisation 3)
+	UFUNCTION(BlueprintCallable, Category = "Belt|Debit")
+	void SetBeltTier(int32 NewTier);
+
+	// Debit theorique actuel en objets/s (speed / ItemSpacing)
+	UFUNCTION(BlueprintPure, Category = "Belt|Debit")
+	float GetThroughputPerSecond() const;
+
 	UFUNCTION(BlueprintCallable, Category = "Belt")
 	void RemoveItemFromBelt(int32 index);
 
@@ -62,12 +74,34 @@ protected:
 	// Retire les instances visuelles des items du tapis quand le belt est detruit (ADR-045)
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+#if WITH_EDITOR
+	// Modifier BeltTier (ou le debit) dans le panneau Details pendant le jeu rappelle ApplyTierSpeed
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
+
+	// La construction est rejouee (changement d'une propriete, deplacement) : les composants du BP sont recrees,
+	// il faut reprendre la nouvelle spline (ADR-086, Realisation 3)
+	virtual void OnConstruction(const FTransform& Transform) override;
+
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	USplineComponent* BeltSpline;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	float speed = 10;
+
+	// Debit du tapis (ADR-086) : debit en objets/s = speed / ItemSpacing.
+	// Espacement minimal entre deux objets, en uu (centre a centre).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Belt|Debit")
+	float ItemSpacing = 118.6f;
+
+	// Tier du convoyeur (1 a 3). Choisit le debit dans TierThroughput.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Belt|Debit", meta = (ClampMin = "1", ClampMax = "3"))
+	int32 BeltTier = 1;
+
+	// Debit cible par tier, en objets/s (index 0 = tier 1). GDD : 2 / 4 / 8 (proposition).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Belt|Debit")
+	TArray<float> TierThroughput = { 2.f, 4.f, 8.f };
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	UItemManager* itemManager;
@@ -87,6 +121,10 @@ protected:
 	float ItemHeightOffset = 0.f;
 
 private: 
+	// Reprend la spline si BeltSpline est nulle ou perimee (composant recree par RerunConstructionScripts).
+	// Renvoie true si le belt a une spline utilisable (au moins 2 points).
+	bool EnsureSpline();
+
 	// Transform d'un item a une distance donnee : position et rotation de la spline, sans son echelle
 	FTransform GetItemTransformAtDistance(float distance) const;
 

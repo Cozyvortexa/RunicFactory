@@ -73,3 +73,36 @@ L'API Python de l'éditeur (UE 5.7) permet de **lire** un graphe en l'exportant 
    - Machine pleine : le mana du joueur ne doit plus baisser (après le point 1).
    - Vérifier que le générateur de fortune et les coffres ne demandent pas de mana.
 5. Prévoir un indicateur « manque de mana » dans l'UI (état machine dédié), déjà signalé par ADR-035.
+
+## Réalisation 2 (2026-12-11)
+
+### Point 1 — transfert sans perte (`/Game/Blueprint/Tool/BP_Staff`, fonction `TransferToMachine`) : fait
+
+Compilé et sauvegardé. Le graphe a été modifié par l'éditeur (Python/MCP), sans toucher à `BP_FirstPersonCharacter`. Après le Branch d'intervalle (0,2 s) et le `Cast To BP_BaseFactory` existants :
+- `Place = AsBPBaseFactory.MaxManaStorage - AsBPBaseFactory.ManaStorage` ;
+- nouveau `Branch(Place > 0)`. Sur faux : rien (ni `TrySpend`, ni `ReceiveMana`, ni `Set LastTransferTime`) ;
+- sur vrai : `Cast To BPC_Mana` existant, puis `Montant = min(min(TransferChunk, Place), BPC_Mana.CurrentMana)` ;
+- ce même `Montant` alimente `TrySpend(Amount)` **et** `ReceiveMana(Amount)` (il remplace `TransferChunk` sur les deux). Le joueur paie donc exactement ce que la machine reçoit ;
+- si la cible n'est pas une `BP_BaseFactory`, le cast échoue et rien ne se passe (inchangé).
+
+Fonctions de `BPC_Mana` : `TrySpend(Amount) -> Success` et `AddMana`. Il n'y a pas de `ConsumeMana` sur le joueur ; `TrySpend` est la bonne fonction. Variable lue : `CurrentMana`.
+Non fait : le `PrintString` « Pas assez de mana » sur l'échec de `TrySpend` est conservé (la suppression de nœud n'est pas possible en batch). Il ne peut plus se déclencher que si `TrySpend` échoue malgré le plafonnement, donc quasi jamais.
+
+### Point 2 — relance de l'extracteur (`/Game/Blueprint/Factory/BP_Extractor`) : aucune modification nécessaire
+
+L'hypothèse de l'ADR (minuterie qui s'arrête) est **infirmée** par la lecture du graphe :
+- `BeginPlay` arme `Set Timer by Event` avec `ExtractionIntervalSeconds` et **`bLooping = true`**, et un second `Set Timer by Event` (0,2 s, `bLooping = true`, c'est la boucle de poussée vers le port de sortie, `PushItem`) ;
+- `ExtractItem` ne réarme rien : `HasRoomFor` -> `Branch(bRequiresMana)` -> `ConsumeMana` -> `Branch(Success)` -> `EnsureStorageItem` -> `IncrementeItem`. La branche fausse (pas de mana, ou pas de place) s'arrête simplement sans toucher à la minuterie.
+- La minuterie bouclée rappelle donc `ExtractItem` à chaque intervalle, et dès que `ReceiveMana` a rempli `ManaStorage`, `ConsumeMana` réussit et l'extraction reprend. Un override de `ReceiveMana` (et un second timer) serait inutile, voire risqué (double cadence). Rien n'a été modifié, ni recompilé.
+- Seule réserve à confirmer en jeu : les nœuds `Create Event` des deux timers doivent bien pointer vers `ExtractItem` / `PushItem` (la fonction liée n'est pas visible dans l'inspection des broches).
+
+### Comment tester
+
+1. Poser un extracteur (100 mana), le laisser s'arrêter après 10 extractions (mana à 0).
+2. Rune Transfert d'énergie sur l'extracteur : le mana du joueur baisse de 5 toutes les 0,2 s et l'extraction reprend d'elle-même, sans autre action.
+3. Viser une machine pleine (100/100) : le mana du joueur ne baisse plus.
+4. Viser une machine à 98/100 : un seul transfert de 2 (joueur -2, machine 100/100), puis plus rien.
+5. Joueur à 3 mana, machine vide : transfert de 3, le joueur tombe à 0, jamais négatif.
+6. Viser un coffre ou le générateur de fortune : aucun prélèvement.
+
+Reste à faire : le point 3 (jauge de mana, widgets), traité par un autre agent.

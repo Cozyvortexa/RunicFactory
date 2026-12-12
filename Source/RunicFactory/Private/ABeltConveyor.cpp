@@ -3,8 +3,6 @@
 
 #include "ABeltConveyor.h"
 
-static constexpr float ItemSpacing = 118.6f;
-
 // Sets default values
 AABeltConveyor::AABeltConveyor()
 {
@@ -19,6 +17,69 @@ void AABeltConveyor::BeginPlay()
 	Super::BeginPlay();
 
 	itemManager = GetWorld()->GetSubsystem<UItemManager>();
+
+	ApplyTierSpeed();
+}
+
+// Debit = vitesse / espacement : on fixe la vitesse a partir du debit du tier (ADR-086).
+void AABeltConveyor::ApplyTierSpeed()
+{
+    if (TierThroughput.Num() == 0 || ItemSpacing <= 0.f)
+        return;
+
+    const int32 tierIndex = FMath::Clamp(BeltTier - 1, 0, TierThroughput.Num() - 1);
+    speed = TierThroughput[tierIndex] * ItemSpacing;
+}
+
+void AABeltConveyor::SetBeltTier(int32 NewTier)
+{
+    BeltTier = FMath::Clamp(NewTier, 1, 3);
+    ApplyTierSpeed();
+}
+
+#if WITH_EDITOR
+void AABeltConveyor::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+    Super::PostEditChangeProperty(PropertyChangedEvent);
+
+    const FName propertyName = PropertyChangedEvent.Property ? PropertyChangedEvent.Property->GetFName() : NAME_None;
+    if (propertyName == GET_MEMBER_NAME_CHECKED(AABeltConveyor, BeltTier))
+    {
+        BeltTier = FMath::Clamp(BeltTier, 1, 3);
+        ApplyTierSpeed();
+    }
+    else if (propertyName == GET_MEMBER_NAME_CHECKED(AABeltConveyor, TierThroughput)
+        || propertyName == GET_MEMBER_NAME_CHECKED(AABeltConveyor, ItemSpacing))
+    {
+        ApplyTierSpeed();
+    }
+}
+#endif
+
+void AABeltConveyor::OnConstruction(const FTransform& Transform)
+{
+    Super::OnConstruction(Transform);
+
+    // Les composants du Blueprint viennent d'etre recrees : BeltSpline pointait sur l'ancienne spline.
+    if (BeltSpline && !IsValid(BeltSpline))
+    {
+        BeltSpline = nullptr;
+    }
+    EnsureSpline();
+}
+
+bool AABeltConveyor::EnsureSpline()
+{
+    if (!IsValid(BeltSpline))
+    {
+        BeltSpline = FindComponentByClass<USplineComponent>();
+    }
+    return IsValid(BeltSpline) && BeltSpline->GetNumberOfSplinePoints() >= 2;
+}
+
+float AABeltConveyor::GetThroughputPerSecond() const
+{
+    return ItemSpacing > 0.f ? speed / ItemSpacing : 0.f;
 }
 
 // Quand le belt disparait (demolition, destruction, fin de niveau), ses items
@@ -56,6 +117,9 @@ void AABeltConveyor::Tick(float DeltaTime)
 // monde ecrasait les items, qui disparaissaient dans le tuyau (ADR-046).
 FTransform AABeltConveyor::GetItemTransformAtDistance(float distance) const
 {
+    if (!IsValid(BeltSpline))
+        return GetActorTransform();
+
     FTransform transform = BeltSpline->GetTransformAtDistanceAlongSpline(distance, ESplineCoordinateSpace::World);
     transform.SetScale3D(FVector(ItemScale));
     transform.AddToTranslation(transform.GetRotation().GetUpVector() * ItemHeightOffset);
@@ -64,7 +128,7 @@ FTransform AABeltConveyor::GetItemTransformAtDistance(float distance) const
 
 bool AABeltConveyor::AddItemOnBelt(const FItemBase& item)
 {
-    if (itemsOnBelt.Num() >= MaxItemNbrOnBelt)
+    if (itemsOnBelt.Num() >= MaxItemNbrOnBelt || !IsValid(itemManager) || !EnsureSpline())
         return false;
 
 
@@ -79,6 +143,8 @@ bool AABeltConveyor::AddItemOnBelt(const FItemBase& item)
 
 
 void AABeltConveyor::RemoveItemFromBelt(int32 itemIndex) {
+    if (itemIndex < 0 || itemIndex >= itemsOnBelt.Num() || !IsValid(itemManager))
+        return;
     int64 itemID = itemsOnBelt[itemIndex].itemID;
     ItemIndexToItem.Remove(itemID);
     itemManager->RemoveItem(itemsOnBelt[itemIndex].mesh, itemsOnBelt[itemIndex].itemID);
@@ -112,6 +178,11 @@ bool AABeltConveyor::GetItemFromBelt(int32 itemIndex, FItemBase& outItem) {
 
 void AABeltConveyor::MoveItemsOnBelt(float deltaTime)
 {
+	// Spline recreee par un rerun de la construction (changement de propriete en PIE) : on la reprend,
+	// et sans spline valide on ne bouge rien plutot que de planter (ADR-086, Realisation 3).
+	if (!IsValid(itemManager) || !EnsureSpline())
+		return;
+
 	float splineLength = BeltSpline->GetSplineLength();
 	float distanceToAdd = deltaTime * speed;
 
