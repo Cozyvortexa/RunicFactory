@@ -86,3 +86,9 @@ Un rerun de construction en PIE remet la spline du BP à ses points par défaut 
 - Recompiler le C++ (header modifié : fermer l'éditeur, recompiler `RunicFactoryEditor`).
 - Tester : changer `BeltTier` dans Détails avant PIE ; appeler `SetBeltTier(2)` par Blueprint en PIE puis vérifier `GetThroughputPerSecond()` = 4,0 ; vérifier qu'une modification de propriété en PIE ne plante plus.
 - Si le 60/30 s est voulu, envisager un retrait de sortie piloté par le tapis (ou un timer de port plus court) plutôt qu'une hausse de vitesse.
+
+## Realisation 4 (2026-12-12)
+
+- Retour du developpeur apres test : le tier superieur accelere bien le tapis ; modifier BeltTier directement dans Details n'a plus fait planter, mais cette valeur ne doit pas etre modifiable ainsi puisqu'on passe par SetBeltTier.
+- `BeltTier` passe de `EditAnywhere, BlueprintReadWrite` a `VisibleAnywhere, BlueprintReadOnly` (ABeltConveyor.h) : visible dans Details, modifiable seulement par `SetBeltTier(int32)`.
+- Consequence : le C++ doit etre recompile ; le tier d un tapis pose se fixe par un appel a SetBeltTier (ex. au BeginPlay d un enfant ou par le GridPlacer). Choix du tier a la pose : reste a faire.

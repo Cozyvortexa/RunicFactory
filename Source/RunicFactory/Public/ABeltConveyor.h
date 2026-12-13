@@ -8,6 +8,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "ItemBase.h"
 #include "ItemManager.h"
+#include "SaveSystem.h"
 #include "ABeltConveyor.generated.h"
 
 
@@ -20,7 +21,7 @@ struct FBeltItem {
 };
 
 UCLASS()
-class RUNICFACTORY_API AABeltConveyor : public AActor
+class RUNICFACTORY_API AABeltConveyor : public AActor, public ISaveableActor
 {
 	GENERATED_BODY()
 	
@@ -67,6 +68,10 @@ public:
 	// Called every frame
 	virtual void Tick(float DeltaTime) override;
 
+	// Sauvegarde (ADR-092) : tier + objets du tapis (item, mesh, distance sur la spline)
+	virtual void GetSaveData_Implementation(TMap<FName, FString>& OutValues) const override;
+	virtual void ApplySaveData_Implementation(const TMap<FName, FString>& InValues) override;
+
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
@@ -96,7 +101,8 @@ protected:
 	float ItemSpacing = 118.6f;
 
 	// Tier du convoyeur (1 a 3). Choisit le debit dans TierThroughput.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Belt|Debit", meta = (ClampMin = "1", ClampMax = "3"))
+	// Lecture seule dans Details : on le change uniquement via SetBeltTier (ADR-086, Realisation 4).
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Belt|Debit")
 	int32 BeltTier = 1;
 
 	// Debit cible par tier, en objets/s (index 0 = tier 1). GDD : 2 / 4 / 8 (proposition).
