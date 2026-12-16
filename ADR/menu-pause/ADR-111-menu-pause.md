@@ -37,3 +37,6 @@ Demande du développeur : un menu pause ouvert par Échap, six boutons centrés 
 ## Correction (2026-12-16) — touche P
 Dans l'éditeur Unreal, Échap arrête la session Play in Editor : le jeu ne reçoit jamais la touche. Une seconde touche a donc été ajoutée : action `IA_Pause` (`bTriggerWhenPaused` activé), mappée sur **P** dans `IMC_Default`, qui appelle `TogglePauseMenu`. Échap reste actif en jeu lancé en Standalone ou packagé. P ne passe pas par l'annulation du placement : il ouvre la pause même pendant un placement.
 La touche P avait d'abord été Tab, remplacée par P à la demande du développeur. P était prévue pour la page de statistiques de production (roadmap V12) : l'une des deux devra changer de touche.
+
+## Correction (2026-12-16) — touche F1
+La touche de la seconde pause est finalement **F1** (voir ADR-112) : P est réservée à la page de statistiques. Le panneau « Comment jouer » est décrit dans ADR-112.
