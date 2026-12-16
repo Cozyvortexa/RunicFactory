@@ -16,7 +16,7 @@ Un texte flotte au-dessus du générateur, tourné vers la caméra, avec une lig
 |---|---|---|
 | 1 | ni bûche en réserve ni bûche entamée | À sec : E pour charger du bois |
 | 2 | pas de machine liée | Aucune machine à portée |
-| 3 | machine liée pleine | En pause : machine pleine |
+| 3 | machine liée pleine | En attente : la machine liée a assez de mana |
 | 4 | sinon | En marche |
 
 Un texte dans le monde a été préféré au `Print String`, invisible en version Shipping.
@@ -35,3 +35,6 @@ Un texte dans le monde a été préféré au `Print String`, invisible en versio
 ## Reste à faire
 - Test en jeu : lisibilité du texte et passage par les quatre états.
 - M16 reste ouverte pour le coût en cristaux et le mesh.
+
+## Correction (2026-12-16)
+Le libellé « En pause : machine pleine » faisait croire que le générateur était plein de bois. Il signifie en réalité que la machine liée a déjà tout son mana et n'en demande pas plus. Remplacé par « En attente : la machine liée a assez de mana » (non vérifié en jeu : longueur du texte au-dessus du cube).
