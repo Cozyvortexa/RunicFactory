@@ -29,6 +29,8 @@ Pas encore implémenté : contenu du menu d'options, tiers et objectifs de livra
 | **Clic gauche** | Utiliser le bâton : récolter, poser un bâtiment, transférer vers une machine |
 | **Clic droit** | Pendant une pose sur la grille : annuler l'étape en cours (par exemple le point de départ d'un belt) |
 | **Molette** ou **1 à 9** | Choisir la rune du bâton |
+| **Clic droit** sur un emplacement d'inventaire | Diviser la pile en deux (la moitié va dans un emplacement libre) |
+| **Glisser-déposer** (+ **Maj**) | Dans l'inventaire et les machines : déplacer une pile, échanger, fusionner ; avec Maj, ne déplacer que la moitié |
 | **E** | Ouvrir une machine ou un coffre |
 | **I** | Inventaire |
 | **B** | Menu de construction |

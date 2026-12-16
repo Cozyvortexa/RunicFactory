@@ -11,7 +11,7 @@ Dans l'éditeur Unreal, Échap arrête la session de test (ADR-111). Une seconde
 
 ## Décision
 - `IA_Pause` est mappée sur **F1** dans `IMC_Default` (P et Tab retirées). F1 était libre. `bTriggerWhenPaused` reste actif, donc F1 ferme aussi le menu.
-- `WBP_PauseMenu` reçoit un panneau « Comment jouer » ancré à droite, centré en hauteur, sur fond sombre. Il liste les touches et leur action, lues dans `IMC_Default` : déplacement, souris, saut, clic gauche, clic droit, molette, 1 à 9, E, B, R, X, I, Échap, F1, F10.
+- `WBP_PauseMenu` reçoit un panneau « Comment jouer » ancré à droite, centré en hauteur, sur fond sombre. Il liste les touches et leur action, lues dans `IMC_Default` : déplacement, souris, saut, clic gauche, clic droit, molette, 1 à 9, E, B, R, X, I, Échap, F1, F10, puis (16 décembre) deux lignes d'inventaire : clic droit sur un emplacement (diviser la pile en deux, `HandleRightClick` → `SplitSlot`) et glisser-déposer, avec Maj pour ne déplacer que la moitié (`HandleDrop`, `bShift` → `SplitSlot`, sinon `MoveSlot`/`TransferSlot`).
 
 ## Réalisation
 - Widgets `HowToPlay` (Border) et enfants dans `WBP_PauseMenu` ; une ligne par touche (nom en jaune, action en blanc).
