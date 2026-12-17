@@ -9,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "Inventory.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/Crc.h"
 #include "ManaNetwork.h"
 #include "TimerManager.h"
 
@@ -16,6 +17,71 @@ DEFINE_LOG_CATEGORY_STATIC(LogRunicSave, Log, All);
 
 namespace
 {
+	// En-tete des sauvegardes (ADR-147) : signature, CRC32 et taille des donnees, puis le SaveGame Unreal.
+	// Unreal peut planter en deserialisant des octets invalides : on verifie le fichier AVANT de le lui donner.
+	constexpr uint8 SaveMagic[4] = { 'R', 'F', 'S', '1' };
+	constexpr int32 SaveHeaderSize = 12;
+
+	bool WriteSaveFile(USaveGame* SaveObject, const FString& SlotName)
+	{
+		TArray<uint8> Payload;
+		if (!UGameplayStatics::SaveGameToMemory(SaveObject, Payload) || Payload.Num() == 0)
+		{
+			return false;
+		}
+		const uint32 Crc = FCrc::MemCrc32(Payload.GetData(), Payload.Num());
+		const int32 Size = Payload.Num();
+
+		TArray<uint8> File;
+		File.SetNumUninitialized(SaveHeaderSize + Size);
+		FMemory::Memcpy(File.GetData(), SaveMagic, 4);
+		FMemory::Memcpy(File.GetData() + 4, &Crc, 4);
+		FMemory::Memcpy(File.GetData() + 8, &Size, 4);
+		FMemory::Memcpy(File.GetData() + SaveHeaderSize, Payload.GetData(), Size);
+		return UGameplayStatics::SaveDataToSlot(File, SlotName, 0);
+	}
+
+	// Ancien format (sans en-tete) : signature GVAS au debut, propriete finale "None" + 4 octets nuls a la fin
+	bool LooksLikeLegacySave(const TArray<uint8>& File)
+	{
+		static const uint8 Start[4] = { 'G', 'V', 'A', 'S' };
+		static const uint8 End[13] = { 5, 0, 0, 0, 'N', 'o', 'n', 'e', 0, 0, 0, 0, 0 };
+		return File.Num() > 32
+			&& FMemory::Memcmp(File.GetData(), Start, 4) == 0
+			&& FMemory::Memcmp(File.GetData() + File.Num() - 13, End, 13) == 0;
+	}
+
+	// nullptr si le fichier est absent, tronque ou corrompu
+	URunicSaveGame* ReadSaveFile(const FString& SlotName)
+	{
+		TArray<uint8> File;
+		if (!UGameplayStatics::LoadDataFromSlot(File, SlotName, 0))
+		{
+			return nullptr;
+		}
+
+		if (File.Num() > SaveHeaderSize && FMemory::Memcmp(File.GetData(), SaveMagic, 4) == 0)
+		{
+			uint32 Crc = 0;
+			int32 Size = 0;
+			FMemory::Memcpy(&Crc, File.GetData() + 4, 4);
+			FMemory::Memcpy(&Size, File.GetData() + 8, 4);
+			if (Size != File.Num() - SaveHeaderSize || FCrc::MemCrc32(File.GetData() + SaveHeaderSize, Size) != Crc)
+			{
+				UE_LOG(LogRunicSave, Error, TEXT("Sauvegarde '%s' corrompue (taille ou somme de controle invalide)."), *SlotName);
+				return nullptr;
+			}
+			File.RemoveAt(0, SaveHeaderSize);
+		}
+		else if (!LooksLikeLegacySave(File))
+		{
+			UE_LOG(LogRunicSave, Error, TEXT("Sauvegarde '%s' corrompue (format non reconnu)."), *SlotName);
+			return nullptr;
+		}
+
+		return Cast<URunicSaveGame>(UGameplayStatics::LoadGameFromMemory(File));
+	}
+
 	// Acteurs du monde qui implementent ISaveableActor (hors acteurs enfants, detruits et marques NoSave)
 	void CollectSaveableActors(UWorld* World, TArray<AActor*>& OutActors)
 	{
@@ -109,7 +175,7 @@ bool URunicSaveSubsystem::SaveToSlot(const FString& SlotName)
 		SaveObject->Actors.Add(Data);
 	}
 
-	const bool bSaved = UGameplayStatics::SaveGameToSlot(SaveObject, SlotName, 0);
+	const bool bSaved = WriteSaveFile(SaveObject, SlotName);
 	UE_LOG(LogRunicSave, Log, TEXT("Sauvegarde '%s' : %d acteurs, %s."), *SlotName, SaveObject->Actors.Num(), bSaved ? TEXT("ok") : TEXT("ECHEC"));
 
 	ActorToId.Reset();
@@ -129,7 +195,7 @@ bool URunicSaveSubsystem::LoadFromSlot(const FString& SlotName)
 		return false;
 	}
 
-	URunicSaveGame* SaveObject = Cast<URunicSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
+	URunicSaveGame* SaveObject = ReadSaveFile(SlotName);
 	if (!SaveObject)
 	{
 		UE_LOG(LogRunicSave, Warning, TEXT("LoadFromSlot('%s') : fichier illisible."), *SlotName);
@@ -234,7 +300,7 @@ bool URunicSaveSubsystem::GetSlotInfo(const FString& SlotName, FDateTime& OutTim
 	{
 		return false;
 	}
-	const URunicSaveGame* SaveObject = Cast<URunicSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
+	const URunicSaveGame* SaveObject = ReadSaveFile(SlotName);
 	if (!SaveObject)
 	{
 		return false;
